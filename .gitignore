@@ -1,0 +1,5 @@
+mysql.ini
+log.txt
+logs/
+crashinfo.txt
+scriptfiles/Files/Logs/*.log

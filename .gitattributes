@@ -1,0 +1,2 @@
+# mod files are Windows-1251 with CRLF: git must not convert them
+* -text
