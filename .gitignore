@@ -3,3 +3,10 @@ log.txt
 logs/
 crashinfo.txt
 scriptfiles/Files/Logs/*.log
+
+# binaries live in releases
+*.exe
+*.dll
+*.so
+*.pdb
+*.amx
