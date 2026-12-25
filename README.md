@@ -300,14 +300,14 @@ hook OnPlayerDeath(playerid, killerid, WEAPON:reason)
 | `OnSpawnPlace(playerid)` | обычное место: дом, затем база организации, иначе гостиница |
 | `OnSecond(hour, minute, second)` | раз в секунду на сервер |
 | `OnPlayerSecond(playerid)` | раз в секунду на каждого вошедшего игрока |
-| `OnVehicleDriver(playerid, newcar)` | сел за руль, права проверены |
+| `OnVehicleDriver(playerid, entered_vehicle)` | сел за руль, права проверены |
 | `OnPlayerOnFoot(playerid)` | вышел из машины |
 | `OnPlayerKill(playerid, killerid)` | смерть от игрока, до выдачи розыска |
 | `OnMissionPoint(playerid)` | чекпоинт задания |
 | `OnWorkPoint(playerid)` | чекпоинт работы |
 | `OnPlayerGreet(playerid, word)` | приветствие в чате |
 
-Подробные правила записаны в начале [events.inc](gamemodes/modules/core/events.inc).
+Подробные правила записаны в [AGENTS.md](AGENTS.md), раздел 5.
 
 ### Итераторы
 
@@ -498,11 +498,13 @@ SELECT `name`, `admin_level` FROM `accounts` WHERE `admin_level` > 0;
 
 ### Внесены при переносе и исправлены
 
-Эти ошибки сделал я, в текущей версии их нет:
+Эти ошибки сделал я, в текущих исходниках их нет:
 
 - **Сохранение при выключении.** База отключалась раньше, чем шло последнее сохранение.
 - **Обмен машинами.** После замены `999` на `-1` код обращался к машине с номером −1.
 - **`/sms` по номеру.** В оригинале работало, но сломалось при переводе команд на `sscanf`. Сейчас команда принимает номер, ID и ник.
+- **Вход в чужой аккаунт.** Пароль проверяется в фоне, а мод не смотрел, тот ли игрок ещё на этом ID. Второй игрок, занявший ID за доли секунды, входил без пароля. Есть в архивах релиза 1.0.
+- **Смена пароля и ключа безопасности** не сохранялась: в базе оставался старый пароль. Есть в архивах релиза 1.0.
 - **Сохранение аккаунта.** Первый вариант собирал один большой запрос и занимал слишком много стека. Теперь пишутся только изменившиеся поля.
 
 ---
@@ -547,15 +549,16 @@ SELECT `name`, `admin_level` FROM `accounts` WHERE `admin_level` > 0;
 
 ## 11. Стиль кода и переименования
 
-Имена приведены к [гайду open.mp](https://open.mp/ru/docs/scripting/language/Style): по-английски и по смыслу.
+Имена и оформление приведены к правилам [Pawn-AI](https://github.com/M-I-S-T-E-V/Pawn-AI): имена по-английски и по смыслу. Исключения проекта перечислены в [AGENTS.md](AGENTS.md), раздел 6.
 
 | Что | Стиль | Было | Стало |
 |---|---|---|---|
-| Глобальные | `g_PascalCase` | `PINFO`, `BizzInfo` | `g_PlayerInfo`, `g_BusinessInfo` |
-| Переменные модуля | `s_PascalCase` | PVar | `static s_…` |
-| Локальные | `camelCase` | `mashina`, `znachenie`, `para1` | `shopVehicle`, `value`, `targetId` |
-| Поля enum | `E_…` | `pCash`, `pZvezdi` | `E_PLAYER_CASH`, `E_PLAYER_WANTED_LEVEL` |
-| Макросы | `UPPER_CASE` | `NoMoney`, `Skrit`, `GN()` | `MSG_NO_MONEY`, `BUTTON_HIDE`, `PLAYER_NAME()` |
+| Глобальные | `snake_case` | `PINFO`, `BizzInfo` | `player_info`, `business_info` |
+| Переменные модуля | `snake_case` | PVar | `static has_dice` |
+| Локальные | `snake_case` | `mashina`, `znachenie`, `para1` | `shop_vehicle`, `value`, `target_id` |
+| Поля enum | префикс enum | `pCash`, `pZvezdi` | `pd_cash`, `pd_wanted_level` |
+| Константы | `UPPER_CASE` | `NoMoney`, `Skrit` | `MSG_NO_MONEY`, `BUTTON_HIDE` |
+| Макросы с аргументами | `PascalCase` | `GN()` | `PlayerName()` |
 | Функции | `PascalCase` | `ProxDetector`, `Turyma` | `SendProximityMessage`, `IsPlayerInPrisonZone` |
 | Столбцы БД | `snake_case` | `Zvezdi`, `pMestoJail` | `wanted_level`, `jail_place` |
 
@@ -644,7 +647,7 @@ SELECT `name`, `admin_level` FROM `accounts` WHERE `admin_level` > 0;
 - Временные данные игрока сбрасывайте в `hook OnPlayerReset`.
 - Сообщение длиннее 144 символов open.mp не отправит. Текст от игрока ограничивайте, например `%.30s`.
 - Размер буфера берите по самому длинному тексту. Постоянный текст передавайте прямо в функцию.
-- Для отладки пикапов, меню и кликов раскомментируйте `SRL_DEBUG_CALLBACKS` в начале `SRL.pwn`.
+- Для отладки пикапов, меню и кликов добавьте `#define SRL_DEBUG_CALLBACKS` в начало `SRL.pwn`.
 
 ---
 

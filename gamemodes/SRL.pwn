@@ -7,8 +7,8 @@
 
 #define MAILER_URL 									" url "
 #define STRONG_TAGS
-//#define SRL_DEBUG_CALLBACKS // uncomment to print every pickup / menu / click callback to the console
-#define MAX_PLAYERS 200 // audit open.mp: was const MAX_PLAYERS = 200
+
+#define MAX_PLAYERS 200
 #include <open.mp>
 #include <crashdetect>
 #include <sscanf2>
@@ -17,17 +17,15 @@
 #include <streamer>
 #include <YSI_Data\y_iterate>
 #include <progress2>
-#include <a_mysql> // audit mysql
-#include <samp_bcrypt> // audit bcrypt
+#include <a_mysql>
+#include <samp_bcrypt>
 #include <mailer>
 #include <mxdate>
-#include <mapfix> // audit plugins
-#include <gametext_plus> // audit plugins
-#include <rustext> // audit plugins: Russian text conversion
-#include <rakcheat> // audit plugins: Nex-AC anticheat (rakcheat modification)
+#include <mapfix>
+#include <gametext_plus>
+#include <rustext>
+#include <rakcheat>
 
-// ----- modules -----  the order matters: data first, hooks run in this order
-// the path is relative to pawno/include, so the mode compiles from any folder
 #include <../../gamemodes/modules/core/colors>
 #include <../../gamemodes/modules/core/defines>
 
@@ -117,6 +115,8 @@
 #include <../../gamemodes/modules/core/timers>
 #include <../../gamemodes/modules/core/events>
 
+
+
 main()
 {
 	printf("Creater: Rustam_Rich.");
@@ -125,91 +125,135 @@ main()
 	printf("Mode: "MOD_VERSION"");
 }
 
-//Public 23
+
+
 public OnGameModeExit()
 {
-	if(g_ModeLoaded) SaveAll(); // audit save: not after a failed start, nothing was loaded then
-	DB_Disconnect(); // audit save: was the first line, so the whole final save was lost
+	if(mode_loaded)
+		SaveAll();
+
+
+	DB_Disconnect();
 	printf("Отключение мода");
-	return true;
+
+
+	return 1;
 }
 
-//Public 24
+
 public OnGameModeInit()
 {
-	if(!DB_Connect()) // audit mysql
+	if(!DB_Connect())
 	{
 		print("[SRL] MySQL is unavailable, shutting down");
 		SendRconCommand("exit");
+
 		return 1;
 	}
+
+
 	Iter_Init(FactionMember);
-	AddPlayerClass( 0, 1958.33, 1343.12, 15.36, 269.15, WEAPON:0, 0, WEAPON:0, 0, WEAPON:0, 0 );
-	g_MafiaBankWithdrawn[2] = 0;
-	g_MafiaBankWithdrawn[1] = 0;
-	g_MafiaBankWithdrawn[0] = 0;
-	g_SlotMachineUser[0] = NO_SLOT_USER;
-	g_SlotMachineUser[1] = NO_SLOT_USER;
-	g_SlotMachineUser[2] = NO_SLOT_USER;
-	g_SlotMachineUser[3] = NO_SLOT_USER;
-	new year, month,day;
+	AddPlayerClass(0, 1958.33, 1343.12, 15.36, 269.15, WEAPON:0, 0, WEAPON:0, 0, WEAPON:0, 0);
+
+
+	mafia_bank_withdrawn[2] = 0;
+	mafia_bank_withdrawn[1] = 0;
+	mafia_bank_withdrawn[0] = 0;
+	slot_machine_user[0] = NO_SLOT_USER;
+	slot_machine_user[1] = NO_SLOT_USER;
+	slot_machine_user[2] = NO_SLOT_USER;
+	slot_machine_user[3] = NO_SLOT_USER;
+
+	new
+		year,
+		month,
+		day;
+
 	getdate(year, month, day);
-	new mins,hour,sec;
-	gettime(hour,mins,sec);
-	g_CurrentHour = hour; // audit timer: seconds were written here, so every start of the server gave a payday
-	printf("[ ЗАПУСК МОДА: %i/%i/%i в  %i:%i]",day,month,year,hour,mins);
-	for(new vehicleId=0; vehicleId<MAX_VEHICLES; vehicleId++)
+
+	new
+		mins,
+		hour,
+		sec;
+
+	gettime(hour, mins, sec);
+
+
+	current_hour = hour;
+
+
+	printf("[ ЗАПУСК МОДА: %i/%i/%i в  %i:%i]", day, month, year, hour, mins);
+
+
+	for(new vehicle_id = 0; vehicle_id < MAX_VEHICLES; vehicle_id++)
 	{
-		g_VehicleFuel[vehicleId] = 50;
-		g_IsServerVehicle[vehicleId] = true;
+		vehicle_fuel[vehicle_id] = 50;
+		is_server_vehicle[vehicle_id] = true;
 	}
-	new bool:isWarHour = (hour == 0 || (hour >= 8 && hour % 2 == 0)); // same hours as in RunPayday
-	for(new b = 0; b < sizeof(g_CaptureBlocked); b++) { g_CaptureBlocked[b] = !isWarHour; }
+
+
+	new bool:is_war_hour = (hour == 0 || (hour >= 8 && hour % 2 == 0));
+
+	for(new b = 0; b < sizeof capture_blocked; b++)
+		capture_blocked[b] = !is_war_hour;
+
+
 	new time = GetTickCount();
-	//
-	/*Настройки сервера*/
+
 	ManualVehicleEngineAndLights();
 	AllowInteriorWeapons(true);
 	SetGameModeText(MOD_VERSION);
 	SendRconCommand("hostname "NAME_SERVER"");
 	SendRconCommand("mapname "NAME_MAP"");
-	ShowPlayerMarkers(PLAYER_MARKERS_MODE_STREAMED );//PLAYER_MARKERS_MODE_STREAMED
+	ShowPlayerMarkers(PLAYER_MARKERS_MODE_STREAMED);
 	LimitPlayerMarkerRadius(20.0);
 	ShowNameTags(true);
 	AntiDeAMX();
 	SetNameTagDrawDistance(15.0);
 	EnableStuntBonusForAll(false);
 	DisableInteriorEnterExits();
-	//
 
 	new weather = random(6);
-	SetWeather(weather);
-	//
-	SetWorldTime(hour);
-	if(!g_RealTimeEnabled){ SetWorldTime(g_WorldTime); }
 
-	LoadHouses(); // Дома
-	LoadFuelStations(); // Заправки
-	LoadWorkshops(); // Автомастерские
-	LoadFactionBanks(); // Банки фракций
-	LoadVehicles();//создает машины
-	LoadObjects();//создает обьекты
-	LoadBusinesses(); // бизнесы
-	LoadGangZones(); // гангзоны
-	LoadMaterials(); // материалы
-	LoadSettings(); // настройки
-	LoadMapIcons(); // иконки
-	Load3DTexts(); // 3d тексты
-	LoadMenus(); // загрузка меню
-	LoadPickups();// Загрузка пикапов
-	LoadTimers(); // Загрузка таймеров
+	SetWeather(weather);
+	SetWorldTime(hour);
+
+
+	if(!real_time_enabled)
+		SetWorldTime(world_time);
+
+
+	LoadHouses();
+	LoadFuelStations();
+	LoadWorkshops();
+	LoadFactionBanks();
+	LoadVehicles();
+	LoadObjects();
+	LoadBusinesses();
+	LoadGangZones();
+	LoadMaterials();
+	LoadSettings();
+	LoadMapIcons();
+	Load3DTexts();
+	LoadMenus();
+	LoadPickups();
+	LoadTimers();
 	LoadTextDraws();
 	LoadSlotMachines();
-	//	LoadDiceGame();
-	for(new i = 0; i < sizeof(g_SpeedometerTextDraw); i++) for(new k = 0; k < 8; k++) g_SpeedometerTextDraw[i][k] = INVALID_TEXT_DRAW;
-	// audit perf: speedometer textdraws are now created per connected player (was 200 x 8 global textdraws at startup)
 
-	g_ModeLoaded = true;
-	printf("[ Мод полностью загружен за %i (ms) ]",GetTickCount() - time);
-	return true;
+
+	for(new i = 0; i < sizeof speedometer_text_draw; i++)
+	{
+		for(new k = 0; k < 8; k++)
+			speedometer_text_draw[i][k] = INVALID_TEXT_DRAW;
+	}
+
+
+	mode_loaded = true;
+
+
+	printf("[ Мод полностью загружен за %i (ms) ]", GetTickCount() - time);
+
+
+	return 1;
 }

@@ -1,35 +1,60 @@
-/*
-	SRL - core/streamer
-	Обёртки стримера: пикапы, чекпоинты, 3D-тексты
-*/
 #if defined _srl_core_streamer_included
 	#endinput
 #endif
 #define _srl_core_streamer_included
 
-// ----- данные модуля -----
-// audit streamer: 3D text labels are dynamic (streamer) labels; wrappers keep the old call shape
-new g_LabelHash[1024];
-// audit streamer: per-player checkpoints are dynamic (streamer) objects; these wrappers keep the old call shape
-new g_PlayerCheckpoint[MAX_PLAYERS];
-new g_PlayerRaceCheckpoint[MAX_PLAYERS];
+new label_hash[1024];
 
-stock Create3DText(const text[], color, Float:x, Float:y, Float:z, Float:drawDistance, virtualworld, bool:testLos = false)
+new player_checkpoint[MAX_PLAYERS];
+new player_race_checkpoint[MAX_PLAYERS];
+
+
+
+stock Create3DText(
+	const text[],
+	color,
+	Float:x,
+	Float:y,
+	Float:z,
+	Float:draw_distance,
+	virtualworld,
+	bool:test_los = false
+)
 {
-	new id = _:CreateDynamic3DTextLabel(text, color, x, y, z, drawDistance, INVALID_PLAYER_ID, INVALID_VEHICLE_ID, _:testLos, virtualworld);
-	if(id > 0 && id < sizeof(g_LabelHash)) g_LabelHash[id] = 0;
+	new id = _:CreateDynamic3DTextLabel(
+		text,
+		color,
+		x,
+		y,
+		z,
+		draw_distance,
+		INVALID_PLAYER_ID,
+		INVALID_VEHICLE_ID,
+		_:test_los,
+		virtualworld
+	);
+
+	if(id > 0)
+	{
+		if(id < sizeof label_hash)
+			label_hash[id] = 0;
+	}
+
 	return id;
 }
+
 
 stock Delete3DText(labelid)
 {
 	return DestroyDynamic3DTextLabel(Text3D:labelid);
 }
 
+
 stock Update3DText(labelid, color, const text[])
 {
 	return UpdateDynamic3DTextLabelText(Text3D:labelid, color, text);
 }
+
 
 stock AttachLabelToVehicle(labelid, vehicleid, Float:x, Float:y, Float:z)
 {
@@ -37,185 +62,375 @@ stock AttachLabelToVehicle(labelid, vehicleid, Float:x, Float:y, Float:z)
 	Streamer_SetFloatData(STREAMER_TYPE_3D_TEXT_LABEL, labelid, E_STREAMER_X, x);
 	Streamer_SetFloatData(STREAMER_TYPE_3D_TEXT_LABEL, labelid, E_STREAMER_Y, y);
 	Streamer_SetFloatData(STREAMER_TYPE_3D_TEXT_LABEL, labelid, E_STREAMER_Z, z);
+
 	return 1;
 }
+
 
 stock RemovePlayerAttachedObjects(playerid)
 {
-	RemovePlayerAttachedObject(playerid,1);
-	RemovePlayerAttachedObject(playerid,2);
-	RemovePlayerAttachedObject(playerid,3);
-	RemovePlayerAttachedObject(playerid,4);
-	RemovePlayerAttachedObject(playerid,0);
-	return true;
+	RemovePlayerAttachedObject(playerid, 1);
+	RemovePlayerAttachedObject(playerid, 2);
+	RemovePlayerAttachedObject(playerid, 3);
+	RemovePlayerAttachedObject(playerid, 4);
+	RemovePlayerAttachedObject(playerid, 0);
+
+	return 1;
 }
 
-// audit perf: sends a 3D text update only when the text or colour actually changed
+
 stock UpdateLabelCached(id, color, const text[])
 {
 	new slot = _:id;
-	if(slot < 0 || slot >= sizeof(g_LabelHash)) return Update3DText(id, color, text);
+
+	if(slot < 0 || slot >= sizeof label_hash)
+		return Update3DText(id, color, text);
+
+
 	new hash = color | 1;
-	for(new k = 0; text[k] != '\0'; k++) hash = hash * 31 + text[k];
-	if(g_LabelHash[slot] == hash) return 1;
-	g_LabelHash[slot] = hash;
+
+	for(new k = 0; text[k] != '\0'; k++)
+		hash = hash * 31 + text[k];
+
+
+	if(label_hash[slot] == hash)
+		return 1;
+
+
+	label_hash[slot] = hash;
+
+
 	return Update3DText(id, color, text);
 }
 
-// a player stepped on a pickup: workshop, business and house entrances
+
 stock HandlePropertyPickup(playerid, pickupid)
 {
-	new Float:oldX, Float:oldY, Float:oldZ;
-	new string[200],text[50],debtText[40],houseClass[5];
-	GetPlayerPos(playerid, oldX, oldY, oldZ);
-	if(oldX!=0.0 && oldY!=0.0 && oldZ!=0.0)
+	new
+		Float:old_x,
+		Float:old_y,
+		Float:old_z,
+		string[200],
+		text[50],
+		debt_text[40],
+		house_class[5];
+
+	GetPlayerPos(playerid, old_x, old_y, old_z);
+
+	if(old_x != 0.0)
 	{
-		for(new b = 0; b < sizeof(g_WorkshopInfo); b++)
+		if(old_y != 0.0)
 		{
-			if (IsPlayerInRangeOfPoint(playerid, 1.75, g_WorkshopInfo[b][E_WORKSHOP_ENTRANCE_X], g_WorkshopInfo[b][E_WORKSHOP_ENTRANCE_Y], g_WorkshopInfo[b][E_WORKSHOP_ENTRANCE_Z]))
+			if(old_z != 0.0)
 			{
-				if(g_WorkshopInfo[b][E_WORKSHOP_OWNED] == 0) return Dialog_Show(playerid, Dialog:WorkshopForSale);
-				if(g_WorkshopInfo[b][E_WORKSHOP_LOCKED] == 1) return GameTextForPlayer(playerid, "~w~Auto Repair ~r~Locked", 5000, GAME_TEXT_NOTICE);
-			}
-		}
-		//-------------------------------------------------------------
-		for(new b = 0; b < sizeof(g_BusinessInfo); b++)
-		{
-			if (IsPlayerInRangeOfPoint(playerid, 1.75, g_BusinessInfo[b][E_BUSINESS_ENTRANCE_X], g_BusinessInfo[b][E_BUSINESS_ENTRANCE_Y], g_BusinessInfo[b][E_BUSINESS_ENTRANCE_Z]))
-			{
-				if(g_BusinessInfo[b][E_BUSINESS_OWNED] == 0) return GameTextForPlayer(playerid, "~b~Enter to buy: ~w~/buybiz", 2000, 1);
-				switch(b)
+				for(new b = 0; b < sizeof workshop_info; b++)
 				{
-					case 0,1,2,3,4,5,34,35,28:
+					if(IsPlayerInRangeOfPoint(playerid, 1.75, workshop_info[b][wd_entrance_x], workshop_info[b][wd_entrance_y], workshop_info[b][wd_entrance_z]))
+					{
+						if(workshop_info[b][wd_owned] == 0)
+							return Dialog_Show(playerid, Dialog:WorkshopForSale);
+
+
+						if(workshop_info[b][wd_locked] == 1)
+							return GameTextForPlayer(playerid, "~w~Auto Repair ~r~Locked", 5000, GAME_TEXT_NOTICE);
+					}
+				}
+
+
+				for(new b = 0; b < sizeof business_info; b++)
+				{
+					if(IsPlayerInRangeOfPoint(playerid, 1.75, business_info[b][bd_entrance_x], business_info[b][bd_entrance_y], business_info[b][bd_entrance_z]))
+					{
+						if(business_info[b][bd_owned] == 0)
+							return GameTextForPlayer(playerid, "~b~Enter to buy: ~w~/buybiz", 2000, 1);
+
+
+						switch(b)
 						{
-							if(g_PlayerInfo[playerid][E_PLAYER_BUSINESS] == b)
+							case 0, 1, 2, 3, 4, 5, 34, 35, 28:
 							{
-								if(g_BusinessInfo[b][E_BUSINESS_OWNED] == 1)
+								if(player_info[playerid][pd_business] == b)
 								{
-									SetPlayerInterior(playerid,g_BusinessInfo[b][E_BUSINESS_INTERIOR]);
-									SetPlayerPosAC(playerid,g_BusinessInfo[b][E_BUSINESS_EXIT_X],g_BusinessInfo[b][E_BUSINESS_EXIT_Y],g_BusinessInfo[b][E_BUSINESS_EXIT_Z]);
-									SetPlayerVirtualWorld(playerid,g_BusinessInfo[b][E_BUSINESS_WORLD]);
-									SetPlayerFacingAngle(playerid,g_BusinessInfo[b][E_BUSINESS_ANGLE]);
-									return true;
+									if(business_info[b][bd_owned] == 1)
+									{
+										SetPlayerInterior(playerid, business_info[b][bd_interior]);
+										SetPlayerPosAC(
+											playerid,
+											business_info[b][bd_exit_x],
+											business_info[b][bd_exit_y],
+											business_info[b][bd_exit_z]
+										);
+										SetPlayerVirtualWorld(playerid, business_info[b][bd_world]);
+										SetPlayerFacingAngle(playerid, business_info[b][bd_angle]);
+
+										return 1;
+									}
 								}
-							}
-							else
-							{
-								if(!g_BusinessEntered[playerid])
+
+								else if(!business_entered[playerid])
 								{
-									if(g_BusinessInfo[b][E_BUSINESS_LOCKED] == 1) return GameTextForPlayer(playerid, "~r~Locked", 5000, GAME_TEXT_NOTICE);
-									format(string,sizeof(string), "{FFFFFF}Желаете войти за {22E01B}$%i?",g_BusinessInfo[b][E_BUSINESS_ENTRANCE_COST]);
-									Dialog_Open(playerid, Dialog:EnterBuildingC, DIALOG_STYLE_MSGBOX, "{30C3F0}Вход:", string, BUTTON_YES, BUTTON_NO);
-									return true;
+									if(business_info[b][bd_locked] == 1)
+										return GameTextForPlayer(playerid, "~r~Locked", 5000, GAME_TEXT_NOTICE);
+
+
+									format(
+										string,
+										sizeof string,
+										"{FFFFFF}Желаете войти за {22E01B}$%i?",
+										business_info[b][bd_entrance_cost]
+									);
+									Dialog_Open(
+										playerid,
+										Dialog:EnterBuildingC,
+										DIALOG_STYLE_MSGBOX,
+										"{30C3F0}Вход:",
+										string,
+										BUTTON_YES,
+										BUTTON_NO
+									);
+
+
+									return 1;
 								}
+
 								else
 								{
-									if(g_BusinessInfo[b][E_BUSINESS_OWNED] == 1)
+									if(business_info[b][bd_owned] == 1)
 									{
-										SetPlayerInterior(playerid,g_BusinessInfo[b][E_BUSINESS_INTERIOR]);
-										SetPlayerPosAC(playerid,g_BusinessInfo[b][E_BUSINESS_EXIT_X],g_BusinessInfo[b][E_BUSINESS_EXIT_Y],g_BusinessInfo[b][E_BUSINESS_EXIT_Z]);
-										SetPlayerVirtualWorld(playerid,g_BusinessInfo[b][E_BUSINESS_WORLD]);
-										SetPlayerFacingAngle(playerid,g_BusinessInfo[b][E_BUSINESS_ANGLE]);
+										SetPlayerInterior(playerid, business_info[b][bd_interior]);
+										SetPlayerPosAC(
+											playerid,
+											business_info[b][bd_exit_x],
+											business_info[b][bd_exit_y],
+											business_info[b][bd_exit_z]
+										);
+										SetPlayerVirtualWorld(playerid, business_info[b][bd_world]);
+										SetPlayerFacingAngle(playerid, business_info[b][bd_angle]);
 										GameTextForPlayer(playerid, "Welcome", 5000, 1);
 									}
-									return true;
+
+									return 1;
 								}
 							}
-						}
-					default:
-						{
-							if(g_BusinessInfo[b][E_BUSINESS_OWNED] == 1)
+
+							default:
 							{
-								SetPlayerInterior(playerid,g_BusinessInfo[b][E_BUSINESS_INTERIOR]);
-								SetPlayerPosAC(playerid,g_BusinessInfo[b][E_BUSINESS_EXIT_X],g_BusinessInfo[b][E_BUSINESS_EXIT_Y],g_BusinessInfo[b][E_BUSINESS_EXIT_Z]);
-								SetPlayerVirtualWorld(playerid,g_BusinessInfo[b][E_BUSINESS_WORLD]);
-								SetPlayerFacingAngle(playerid,g_BusinessInfo[b][E_BUSINESS_ANGLE]);
+								if(business_info[b][bd_owned] == 1)
+								{
+									SetPlayerInterior(playerid, business_info[b][bd_interior]);
+									SetPlayerPosAC(
+										playerid,
+										business_info[b][bd_exit_x],
+										business_info[b][bd_exit_y],
+										business_info[b][bd_exit_z]
+									);
+									SetPlayerVirtualWorld(playerid, business_info[b][bd_world]);
+									SetPlayerFacingAngle(playerid, business_info[b][bd_angle]);
+								}
+
+								return 1;
 							}
-							return true;
 						}
-				}
-			}
-		}
-		//-------------------------------------------------------------
-		//-------------------------------------------------------------
-		for(new h = 0; h < sizeof(g_HouseInfo); h++)
-		{
-			if(g_HouseInfo[h][E_HOUSE_PICKUP] != pickupid) continue;
-			if(IsPlayerInRangeOfPoint(playerid, 0.9, g_HouseInfo[h][E_HOUSE_ENTRANCE][0], g_HouseInfo[h][E_HOUSE_ENTRANCE][1], g_HouseInfo[h][E_HOUSE_ENTRANCE][2]))
-			{
-				if(g_HousePickupDelay[playerid] > gettime() ) return true;
-				switch(g_HouseInfo[h][E_HOUSE_CLASS])
-				{
-					case 0: houseClass = "N";
-					case 1: houseClass = "D";
-					case 2: houseClass = "C";
-					case 3:	houseClass = "B";
-					default: houseClass = "A";
-				}
-				if(g_HouseInfo[h][E_HOUSE_OWNED] == 1)
-				{
-					if(g_HouseInfo[h][E_HOUSE_ACCOUNT] <=-2000) { debtText = "{B0A7AB}(Должник)";}
-					switch(g_HouseInfo[h][E_HOUSE_OWNER_ONLINE])
-					{
-						case 0: text = "{F70505}Не в сети{FFFFFF}";
-						case 1: text = "{05F731}В сети{FFFFFF}";
 					}
-					format(string, sizeof(string), "{ABA4A7}Жилец: %s {FFFFFF}[%s]\n{ABA4A7}Класс: {70F51D}%s\n{ABA4A7}Номер дома: {70F51D}%i\n{ABA4A7}Домашний счёт: {70F51D}$%i %s",g_HouseInfo[h][E_HOUSE_OWNER],text,houseClass,h,g_HouseInfo[h][E_HOUSE_ACCOUNT],debtText);
-					Dialog_Open(playerid, Dialog:HouseOccupied, DIALOG_STYLE_MSGBOX, "{F23D3D}Дом занят:", string, "Войти", BUTTON_HIDE);
-					return true;
 				}
-				else
+
+
+				for(new h = 0; h < sizeof house_info; h++)
 				{
-					format(string, sizeof(string), "{ABA4A7}Цена: {70F51D}$%i\n{ABA4A7}Класс: {70F51D}%s\n{ABA4A7}Номер дома: {70F51D}%i",g_HouseInfo[h][E_HOUSE_PRICE],houseClass,h);
-					Dialog_Open(playerid, Dialog:HouseForSale, DIALOG_STYLE_MSGBOX, "{8ECF3A}Дом на продаже:", string, "Купить", BUTTON_HIDE);//Диалог домов
-					return true;
+					if(house_info[h][hd_pickup] != pickupid)
+						continue;
+
+
+					if(IsPlayerInRangeOfPoint(playerid, 0.9, house_info[h][hd_entrance][0], house_info[h][hd_entrance][1], house_info[h][hd_entrance][2]))
+					{
+						if(house_pickup_delay[playerid] > gettime())
+							return 1;
+
+
+						switch(house_info[h][hd_class])
+						{
+							case 0:
+								house_class = "N";
+
+							case 1:
+								house_class = "D";
+
+							case 2:
+								house_class = "C";
+
+							case 3:
+								house_class = "B";
+
+							default:
+								house_class = "A";
+						}
+
+
+						if(house_info[h][hd_owned] == 1)
+						{
+							if(house_info[h][hd_account] <= -2000)
+								debt_text = "{B0A7AB}(Должник)";
+
+
+							switch(house_info[h][hd_owner_online])
+							{
+								case 0:
+									text = "{F70505}Не в сети{FFFFFF}";
+
+								case 1:
+									text = "{05F731}В сети{FFFFFF}";
+							}
+
+
+							format(
+								string,
+								sizeof string,
+								"{ABA4A7}Жилец: %s {FFFFFF}[%s]\n{ABA4A7}Класс: {70F51D}%s\n{ABA4A7}Номер дома: {70F51D}%i\n{ABA4A7}Домашний счёт: {70F51D}$%i %s",
+								house_info[h][hd_owner],
+								text,
+								house_class,
+								h,
+								house_info[h][hd_account],
+								debt_text
+							);
+							Dialog_Open(
+								playerid,
+								Dialog:HouseOccupied,
+								DIALOG_STYLE_MSGBOX,
+								"{F23D3D}Дом занят:",
+								string,
+								"Войти",
+								BUTTON_HIDE
+							);
+
+
+							return 1;
+						}
+						else
+						{
+							format(
+								string,
+								sizeof string,
+								"{ABA4A7}Цена: {70F51D}$%i\n{ABA4A7}Класс: {70F51D}%s\n{ABA4A7}Номер дома: {70F51D}%i",
+								house_info[h][hd_price],
+								house_class,
+								h
+							);
+							Dialog_Open(
+								playerid,
+								Dialog:HouseForSale,
+								DIALOG_STYLE_MSGBOX,
+								"{8ECF3A}Дом на продаже:",
+								string,
+								"Купить",
+								BUTTON_HIDE
+							);
+
+							return 1;
+						}
+					}
 				}
 			}
 		}
 	}
-	return true;
+
+	return 1;
 }
+
 
 stock SetPlayerGpsPoint(playerid, Float:x, Float:y, Float:z, Float:size)
 {
-	SendClientMessage(playerid, -1,"Расстояние: {F7FF05}%.1f {FFFFFF}метров",GetPlayerDistanceFromPoint(playerid, x, y, z));
-	SetPlayerRaceCP(playerid,CP_TYPE:1,x,y,z, 0,0,0,size);
-	if(IsVehicleWithoutSpeedometer(GetPlayerVehicleID(playerid))) return true;
-	if(GetPlayerState(playerid) == PLAYER_STATE_DRIVER) { TextDrawShowForPlayer(playerid, g_SpeedometerTextDraw[playerid][6]); }
-	return true;
+	SendClientMessage(
+		playerid,
+		-1,
+		"Расстояние: {F7FF05}%.1f {FFFFFF}метров",
+		GetPlayerDistanceFromPoint(playerid, x, y, z)
+	);
+	SetPlayerRaceCP(playerid, CP_TYPE:1, x, y, z, 0, 0, 0, size);
+
+
+	if(IsVehicleWithoutSpeedometer(GetPlayerVehicleID(playerid)))
+		return 1;
+
+
+	if(GetPlayerState(playerid) == PLAYER_STATE_DRIVER)
+		TextDrawShowForPlayer(playerid, speedometer_text_draw[playerid][6]);
+
+
+	return 1;
 }
+
 
 stock DisablePlayerCP(playerid)
 {
-	if(g_PlayerCheckpoint[playerid] != 0)
+	if(player_checkpoint[playerid] != 0)
 	{
-		DestroyDynamicCP(STREAMER_TAG_CP:g_PlayerCheckpoint[playerid]);
-		g_PlayerCheckpoint[playerid] = 0;
+		DestroyDynamicCP(STREAMER_TAG_CP:player_checkpoint[playerid]);
+
+
+		player_checkpoint[playerid] = 0;
 	}
+
 	return 1;
 }
+
 
 stock SetPlayerCP(playerid, Float:x, Float:y, Float:z, Float:size)
 {
 	DisablePlayerCP(playerid);
-	g_PlayerCheckpoint[playerid] = _:CreateDynamicCP(x, y, z, size, -1, -1, playerid, 20000.0); // large distance: the marker must be visible from anywhere, as with a native checkpoint
+
+
+	player_checkpoint[playerid] = _:CreateDynamicCP(x, y, z, size, -1, -1, playerid, 20000.0);
+
+
 	return 1;
 }
+
 
 stock DisablePlayerRaceCP(playerid)
 {
-	if(g_PlayerRaceCheckpoint[playerid] != 0)
+	if(player_race_checkpoint[playerid] != 0)
 	{
-		DestroyDynamicRaceCP(STREAMER_TAG_RACE_CP:g_PlayerRaceCheckpoint[playerid]);
-		g_PlayerRaceCheckpoint[playerid] = 0;
+		DestroyDynamicRaceCP(STREAMER_TAG_RACE_CP:player_race_checkpoint[playerid]);
+
+
+		player_race_checkpoint[playerid] = 0;
 	}
+
 	return 1;
 }
 
-stock SetPlayerRaceCP(playerid, T_CP_TYPE:type, Float:x, Float:y, Float:z, Float:nextX, Float:nextY, Float:nextZ, Float:size)
+
+stock SetPlayerRaceCP(
+	playerid,
+	T_CP_TYPE:type,
+	Float:x,
+	Float:y,
+	Float:z,
+	Float:next_x,
+	Float:next_y,
+	Float:next_z,
+	Float:size
+)
 {
 	DisablePlayerRaceCP(playerid);
-	g_PlayerRaceCheckpoint[playerid] = _:CreateDynamicRaceCP(_:type, x, y, z, nextX, nextY, nextZ, size, -1, -1, playerid, 20000.0);
+
+
+	player_race_checkpoint[playerid] = _:CreateDynamicRaceCP(
+		_:type,
+		x,
+		y,
+		z,
+		next_x,
+		next_y,
+		next_z,
+		size,
+		-1,
+		-1,
+		playerid,
+		20000.0
+	);
+
+
 	return 1;
 }
-
